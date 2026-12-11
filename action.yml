@@ -1,5 +1,5 @@
 name: 'Stasimo Deploy'
-description: 'Deploy a static site build (Docusaurus, MkDocs, Hugo, plain HTML) to a WordPress site running the Stasimo - Static Site Mount plugin.'
+description: 'Deploy a static site build (Docusaurus, MkDocs, HTML) to WordPress with the Stasimo plugin.'
 author: 'wenisch.tech'
 branding:
   icon: upload-cloud
