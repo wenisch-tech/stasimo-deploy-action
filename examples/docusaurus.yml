@@ -1,0 +1,40 @@
+# Build a Docusaurus site and deploy it with the Stasimo deploy action.
+#
+# Organisation or repository settings:
+#   secrets   WP_USER, WP_APP_PASSWORD   an administrator and its Application Password
+#   variables WP_URL                     https://example.com
+name: docs
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'docs-site/**']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: docs-site/package-lock.json }
+
+      - name: Build with the mount's base URL
+        working-directory: docs-site
+        env:
+          DOCS_URL: ${{ vars.WP_URL }}
+          DOCS_BASE_URL: /solutions/my-project/docs/
+        run: |
+          npm ci
+          npm run build
+
+      - uses: wenisch-tech/stasimo-deploy-action@v1
+        with:
+          url: ${{ vars.WP_URL }}
+          user: ${{ secrets.WP_USER }}
+          app-password: ${{ secrets.WP_APP_PASSWORD }}
+          mount: my-project
+          path: docs-site/build
+          # Optional: creates or updates the mount before the deploy.
+          prefix: solutions/my-project/docs
+          preset: docusaurus
+          trusted: 'true'

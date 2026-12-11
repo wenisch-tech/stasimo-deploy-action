@@ -1,0 +1,30 @@
+# Build a MkDocs Material site and deploy it with the Stasimo deploy action.
+name: docs
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'mkdocs.yml']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install mkdocs mkdocs-material
+      # site_url in mkdocs.yml must be https://example.com/solutions/my-project/docs/
+      - run: mkdocs build --strict
+
+      - uses: wenisch-tech/stasimo-deploy-action@v1
+        with:
+          url: ${{ vars.WP_URL }}
+          user: ${{ secrets.WP_USER }}
+          app-password: ${{ secrets.WP_APP_PASSWORD }}
+          mount: my-project
+          path: site
+          prefix: solutions/my-project/docs
+          preset: mkdocs-material
+          trusted: 'true'
+          header-offset: '61'

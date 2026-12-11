@@ -1,0 +1,107 @@
+name: 'Stasimo Deploy'
+description: 'Deploy a static site build (Docusaurus, MkDocs, Hugo, plain HTML) to a WordPress site running the Stasimo - Static Site Mount plugin.'
+author: 'wenisch.tech'
+branding:
+  icon: upload-cloud
+  color: blue
+
+inputs:
+  url:
+    description: 'Base URL of the WordPress site, e.g. https://example.com'
+    required: true
+  user:
+    description: 'WordPress user name (an Administrator).'
+    required: true
+  app-password:
+    description: 'Application Password of that user. Pass it from a secret.'
+    required: true
+  mount:
+    description: 'Mount name (slug). Lowercase letters, digits and hyphens.'
+    required: true
+  path:
+    description: 'Folder with the built site (the one containing index.html), e.g. docs-site/build or site.'
+    required: true
+  prefix:
+    description: >
+      URL prefix, e.g. solutions/my-project/docs. If set, the mount is created or updated before the deploy.
+      Leave empty to deploy into an existing mount without touching its settings.
+    required: false
+    default: ''
+  preset:
+    description: 'Only with prefix: docusaurus, mkdocs-material, generic, ...'
+    required: false
+    default: 'docusaurus'
+  trusted:
+    description: 'Only with prefix: "true" lets the pages run their JavaScript (needed by MkDocs Material and Docusaurus search/menus). Only for sites you built yourself.'
+    required: false
+    default: 'false'
+  header-offset:
+    description: 'Only with prefix: height in px of the host theme header (sticky offset).'
+    required: false
+    default: '0'
+  host-theme-key:
+    description: 'Only with prefix: localStorage key of the host theme light/dark choice.'
+    required: false
+    default: ''
+  config:
+    description: 'Only with prefix: extra mount settings as a JSON object (e.g. {"title_suffix":" | Docs","noindex":false}). Merged over the inputs above.'
+    required: false
+    default: '{}'
+
+outputs:
+  url:
+    description: 'Public URL of the mount.'
+    value: ${{ steps.deploy.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check inputs
+      shell: bash
+      env:
+        IN_PATH: ${{ inputs.path }}
+        IN_MOUNT: ${{ inputs.mount }}
+        IN_URL: ${{ inputs.url }}
+      run: |
+        [[ "$IN_MOUNT" =~ ^[a-z0-9-]+$ ]] || { echo "::error::mount must match [a-z0-9-]+"; exit 1; }
+        [[ "$IN_URL" =~ ^https:// ]] || { echo "::error::url must start with https://"; exit 1; }
+        [ -f "$IN_PATH/index.html" ] || { echo "::error::$IN_PATH/index.html not found: build the site first and point 'path' at the output folder"; exit 1; }
+
+    - name: Deploy
+      id: deploy
+      shell: bash
+      env:
+        IN_URL: ${{ inputs.url }}
+        IN_USER: ${{ inputs.user }}
+        IN_PASS: ${{ inputs.app-password }}
+        IN_MOUNT: ${{ inputs.mount }}
+        IN_PATH: ${{ inputs.path }}
+        IN_PREFIX: ${{ inputs.prefix }}
+        IN_PRESET: ${{ inputs.preset }}
+        IN_TRUSTED: ${{ inputs.trusted }}
+        IN_OFFSET: ${{ inputs.header-offset }}
+        IN_THEMEKEY: ${{ inputs.host-theme-key }}
+        IN_CONFIG: ${{ inputs.config }}
+      run: |
+        set -euo pipefail
+        echo "::add-mask::$IN_PASS"
+        base="${IN_URL%/}/wp-json/stasimo/v1/mounts/$IN_MOUNT"
+        auth=(-u "$IN_USER:$IN_PASS")
+
+        if [ -n "$IN_PREFIX" ]; then
+          # A PUT resets omitted fields to their defaults, so send everything.
+          body=$(jq -n --arg prefix "$IN_PREFIX" --arg preset "$IN_PRESET" --arg key "$IN_THEMEKEY" \
+                       --argjson trusted "$IN_TRUSTED" --argjson offset "$IN_OFFSET" --argjson extra "$IN_CONFIG" \
+                 '{prefix:$prefix, preset:$preset, trusted:$trusted, header_offset:$offset, host_theme_key:$key} + $extra')
+          echo "Configuring mount $IN_MOUNT at /$IN_PREFIX/"
+          curl -fsS "${auth[@]}" -X PUT -H 'Content-Type: application/json' -d "$body" "$base" > /dev/null
+        fi
+
+        zip_file="$RUNNER_TEMP/stasimo-build.zip"
+        rm -f "$zip_file"
+        (cd "$IN_PATH" && zip -qr "$zip_file" .)
+        echo "Uploading $(du -h "$zip_file" | cut -f1) to $base/deploy"
+        # The live site keeps serving the previous build if this fails.
+        resp=$(curl -fsS "${auth[@]}" -F "file=@$zip_file" "$base/deploy")
+        echo "$resp" | jq . || echo "$resp"
+        echo "url=$(curl -fsS "${auth[@]}" "${IN_URL%/}/wp-json/stasimo/v1/mounts" | jq -r --arg m "$IN_MOUNT" '.[$m].url')" >> "$GITHUB_OUTPUT"
