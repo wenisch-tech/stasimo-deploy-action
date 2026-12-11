@@ -47,6 +47,10 @@ With `prefix` the action sends all mount settings on every run, because the plug
 - An Application Password of an administrator (Users, Profile, Application Passwords).
 - `jq`, `curl` and `zip` on the runner (all present on GitHub-hosted Ubuntu runners).
 
+## Releases
+
+Releases are automatic. Every change to `action.yml` on `main` creates the next semver tag from the commit messages (`feat:` is a minor, `feat!:` or `BREAKING CHANGE` a major, anything else a patch), publishes a GitHub release and moves the floating major tag (`v1`) to it. Pin `@v1` to get fixes automatically or `@v1.0.0` to stay fixed.
+
 ## License
 
 MIT
