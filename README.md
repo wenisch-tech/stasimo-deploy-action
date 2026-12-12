@@ -1,6 +1,6 @@
 # Stasimo Deploy
 
-A GitHub Action that deploys a built static site (Docusaurus, MkDocs, Hugo, plain HTML) to a WordPress site that runs the [Stasimo - Static Site Mount](https://github.com/wenisch-tech/wordpress-static-site-mount) plugin. The site is then served at a path of your choice, between your theme's header and footer.
+A GitHub Action that deploys a built static site (Docusaurus, MkDocs, Hugo, plain HTML) to a WordPress site that runs the [Stasimo - Static Site Mount](https://github.com/wenisch-tech/wordpress-stasimo-static-site-mount) plugin. The site is then served at a path of your choice, between your theme's header and footer.
 
 The action zips a folder and uploads it to the plugin's REST API. If the upload is refused, the live site keeps serving the previous build. Your own workflow does the build, because that differs per generator and needs the mount's URL as base path.
 
