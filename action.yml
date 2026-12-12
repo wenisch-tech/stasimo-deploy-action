@@ -88,13 +88,26 @@ runs:
         base="${IN_URL%/}/wp-json/stasimo/v1/mounts/$IN_MOUNT"
         auth=(-u "$IN_USER:$IN_PASS")
 
+        # curl wrapper: on an HTTP error print status and response body (the plugin's message), then fail.
+        call() {
+          local out code
+          out="$RUNNER_TEMP/stasimo-response.txt"
+          code=$(curl -sS -o "$out" -w '%{http_code}' "${auth[@]}" "$@") || { echo "::error::request failed"; exit 1; }
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            echo "::error::HTTP $code from $IN_URL"
+            head -c 2000 "$out"; echo
+            exit 1
+          fi
+          cat "$out"
+        }
+
         if [ -n "$IN_PREFIX" ]; then
           # A PUT resets omitted fields to their defaults, so send everything.
           body=$(jq -n --arg prefix "$IN_PREFIX" --arg preset "$IN_PRESET" --arg key "$IN_THEMEKEY" \
                        --argjson trusted "$IN_TRUSTED" --argjson offset "$IN_OFFSET" --argjson extra "$IN_CONFIG" \
                  '{prefix:$prefix, preset:$preset, trusted:$trusted, header_offset:$offset, host_theme_key:$key} + $extra')
           echo "Configuring mount $IN_MOUNT at /$IN_PREFIX/"
-          curl -fsS "${auth[@]}" -X PUT -H 'Content-Type: application/json' -d "$body" "$base" > /dev/null
+          call -X PUT -H 'Content-Type: application/json' -d "$body" "$base" > /dev/null
         fi
 
         zip_file="$RUNNER_TEMP/stasimo-build.zip"
@@ -102,6 +115,6 @@ runs:
         (cd "$IN_PATH" && zip -qr "$zip_file" .)
         echo "Uploading $(du -h "$zip_file" | cut -f1) to $base/deploy"
         # The live site keeps serving the previous build if this fails.
-        resp=$(curl -fsS "${auth[@]}" -F "file=@$zip_file" "$base/deploy")
+        resp=$(call -F "file=@$zip_file" "$base/deploy")
         echo "$resp" | jq . || echo "$resp"
-        echo "url=$(curl -fsS "${auth[@]}" "${IN_URL%/}/wp-json/stasimo/v1/mounts" | jq -r --arg m "$IN_MOUNT" '.[$m].url')" >> "$GITHUB_OUTPUT"
+        echo "url=$(call "${IN_URL%/}/wp-json/stasimo/v1/mounts" | jq -r --arg m "$IN_MOUNT" '.[$m].url')" >> "$GITHUB_OUTPUT"
