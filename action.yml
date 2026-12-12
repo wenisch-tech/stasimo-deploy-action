@@ -92,10 +92,10 @@ runs:
         call() {
           local out code
           out="$RUNNER_TEMP/stasimo-response.txt"
-          code=$(curl -sS -o "$out" -w '%{http_code}' "${auth[@]}" "$@") || { echo "::error::request failed"; exit 1; }
+          code=$(curl -sS -o "$out" -w '%{http_code}' "${auth[@]}" "$@") || { echo "::error::request failed" >&2; exit 1; }
           if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
-            echo "::error::HTTP $code from $IN_URL"
-            head -c 2000 "$out"; echo
+            echo "::error::HTTP $code from $IN_URL" >&2
+            head -c 2000 "$out" >&2; echo >&2
             exit 1
           fi
           cat "$out"
